@@ -169,7 +169,7 @@ export function AuthFlow({ user, screen, setScreen, setProfile }: AuthFlowProps)
         p_exclude_user_id: user!.id,
       });
       if (duplicate.data === true) throw new Error('An account with this phone number already exists.');
-      await callFunction('send_whatsapp_otp', { phone: fullPhone });
+      await callFunction('send_whatsapp_otp', { phone: fullPhone, purpose: 'signup' });
       setOtp('');
       setOtpPurpose('signup');
       setScreen('otp');
@@ -208,6 +208,7 @@ export function AuthFlow({ user, screen, setScreen, setProfile }: AuthFlowProps)
       }
       if (!user) throw new Error('Sign in with Google before verifying your account.');
       await callFunction('verify_whatsapp_otp', {
+        action: 'signup',
         phone: fullPhone,
         phone_e164: '+' + fullPhone,
         otp,
@@ -250,7 +251,7 @@ export function AuthFlow({ user, screen, setScreen, setProfile }: AuthFlowProps)
     setBusy(true);
     resetFormError();
     try {
-      await callFunction('send_whatsapp_otp', { phone: fullPhone });
+      await callFunction('send_whatsapp_otp', { phone: fullPhone, purpose: 'reset' });
       setOtp('');
       setScreen('forgot-otp');
     } catch (e) {
@@ -285,7 +286,7 @@ export function AuthFlow({ user, screen, setScreen, setProfile }: AuthFlowProps)
       await callFunction('verify_whatsapp_otp', {
         action: 'reset_password',
         phone: fullPhone,
-        new_password: password,
+        password,
         reset_token: resetToken,
       });
       Alert.alert('Password reset', 'Your password has been updated.');

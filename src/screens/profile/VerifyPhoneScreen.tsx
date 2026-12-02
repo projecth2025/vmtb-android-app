@@ -59,7 +59,7 @@ export function VerifyPhoneScreen({
     setBusy(true);
     setError('');
     try {
-      await sendWhatsAppOtp(digits);
+      await sendWhatsAppOtp(digits, 'verify');
       setFullPhone(digits);
       setStep('verify');
       setOtp('');

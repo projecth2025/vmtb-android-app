@@ -41,7 +41,7 @@ export function ProfileScreen({ userId, userEmail, role, profile, onProfileChang
         theme_preference: theme,
       });
       if (phoneChanged) {
-        await sendWhatsAppOtp(nextWhatsapp);
+        await sendWhatsAppOtp(nextWhatsapp, 'verify');
         Alert.alert(
           'Verify new number',
           'We sent a verification code to your new WhatsApp number.',
