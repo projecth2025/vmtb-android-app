@@ -17,7 +17,7 @@ import { Button, ErrorBox, Field, Loading, Page } from '../../components/ui';
  * side-effect) backs PDF validation.
  */
 
-export function CreateCaseScreen({ userId, role, profile, onBack, onNavigate }: FeatureScreenProps) {
+export function CreateCaseScreen({ role, onBack, onNavigate }: FeatureScreenProps) {
   const [step, setStep] = useState<1 | 2>(1);
   const [patientName, setPatientName] = useState('');
   const [cancerSearch, setCancerSearch] = useState('');
@@ -85,7 +85,6 @@ export function CreateCaseScreen({ userId, role, profile, onBack, onNavigate }: 
     setError('');
     try {
       const caseId = await createAndProcessCase({
-        ownerId: profile?.linked_clinician_id ?? userId,
         patientName,
         cancerType: cancer,
         abbreviation: selectedType.abbreviation,
