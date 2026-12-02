@@ -29,6 +29,11 @@ export function CreateCaseScreen({ role, onBack, onNavigate }: FeatureScreenProp
   const [error, setError] = useState('');
   const results = useMemo(() => searchCancerTypes(cancerSearch).slice(0, 18), [cancerSearch]);
 
+  // Same rule as the web: a case needs at least one document or an
+  // explanation. The Create Case button stays disabled until one of them
+  // is there, so an empty case can't be attempted at all.
+  const canCreate = files.length > 0 || explanation.trim().length > 0;
+
   const addFiles = async () => {
     try {
       const result = await DocumentPicker.getDocumentAsync({
@@ -191,9 +196,12 @@ export function CreateCaseScreen({ role, onBack, onNavigate }: FeatureScreenProp
             multiline
           />
           <Text style={styles.muted}>{explanation.length} characters</Text>
+          {!canCreate && (
+            <Text style={styles.muted}>Add at least one document or explain the case before creating it.</Text>
+          )}
           <View style={styles.row}>
             <Button title="Back" secondary onPress={() => setStep(1)} />
-            <Button title={loading ? 'Creating…' : 'Create Case'} onPress={create} disabled={loading} />
+            <Button title={loading ? 'Creating…' : 'Create Case'} onPress={create} disabled={loading || !canCreate} />
           </View>
         </>
       )}
