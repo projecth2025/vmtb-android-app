@@ -1,7 +1,8 @@
 import { supabase } from '../supabase';
 import { CaseSummary, CaseDetail, Role, PickedCaseFile } from '../../types';
 import { getUploadConfig, uploadFile } from './uploads';
-import { startPipelineRun, triggerConverterFilesToPng } from './pipeline';
+import { makeUuid } from './config';
+import { triggerApplyRedactionChanges } from './pipeline';
 
 export async function fetchCases(
   userId: string,
@@ -76,7 +77,6 @@ export async function fetchCase(caseId: string, mtbId: string | null = null): Pr
 }
 
 export async function createAndProcessCase(input: {
-  ownerId: string;
   patientName: string;
   cancerType: string;
   abbreviation: string;
@@ -94,58 +94,46 @@ export async function createAndProcessCase(input: {
     p_abbreviation: input.abbreviation,
   });
   if (nameError) throw nameError;
-  const { data: row, error: insertError } = await supabase
-    .from('cases')
-    .insert({
-      owner_id: input.ownerId,
-      case_name: generatedName,
-      patient_name: input.patientName.trim() || 'Anonymous',
-      patient_age: null,
-      patient_sex: null,
-      cancer_type: input.cancerType,
-      summary: null,
-      summary_status: 'processing',
-      request_id: upload.requestId,
-    })
-    .select()
-    .single();
-  if (insertError) throw insertError;
 
-  if (input.files.length) {
-    const { error } = await supabase.from('case_documents').insert(
-      input.files.map((file) => ({
-        case_id: row.id,
-        type: 'Clinical',
-        file_name: file.name,
-        size: `${(file.size / 1024).toFixed(2)} KB`,
-        storage_path: `${upload.prefix}${file.name}`,
-      })),
-    );
-    if (error) throw error;
-  }
-  if (input.explanation.trim()) {
-    const { error } = await supabase.from('case_additional_documents').insert({
-      case_id: row.id,
-      document_title: 'Case Explanation',
-      document_data: input.explanation.trim(),
-    });
-    if (error) throw error;
-  }
-  // The case exists from here on. A pipeline-start failure must not surface as
-  // "Could not create the case" (web parity) — users would retry and create
-  // duplicates. Fall back to the untracked converter trigger, and only fail
-  // loudly if even that cannot start processing.
+  // One RPC, one transaction (issue #65): the case row, its documents, the
+  // explanation AND the first (pending) pipeline run are created all-or-
+  // nothing, so an interrupted creation can never leave a case "In Progress"
+  // with nothing processing it — the old direct insert could. The owner
+  // comes from effective_owner_id() server-side (the linked clinician for a
+  // coordinator), which is what callers used to pass in themselves.
+  const { data, error } = await supabase.rpc('create_case_with_initial_run', {
+    p_case_name: generatedName,
+    p_cancer_type: input.cancerType,
+    p_patient_name: input.patientName.trim() || 'Anonymous',
+    p_patient_age: null,
+    p_patient_sex: null,
+    p_summary: null,
+    p_request_id: upload.requestId,
+    p_documents: input.files.map((file) => ({
+      type: 'Clinical',
+      file_name: file.name,
+      size: `${(file.size / 1024).toFixed(2)} KB`,
+      storage_path: `${upload.prefix}${file.name}`,
+    })),
+    p_questions: [],
+    p_mtb_ids: [],
+    p_case_explanation: input.explanation.trim() || null,
+    p_session_id: makeUuid(),
+  });
+  if (error) throw error;
+  const created = data as { case: { id: string }; run: { id: string } };
+
+  // Start the run the RPC just created. If this fails (or the app closes
+  // first) the run simply stays `pending`: get_case_run_state and the
+  // stale-run reaper surface it as "didn't start" with a Retry — same as
+  // the web. No fallback to the untracked converter trigger (no run_id):
+  // that is the issue #65 path that left cases stuck.
   try {
-    await startPipelineRun(row.id, 'initial');
+    await triggerApplyRedactionChanges(created.run.id);
   } catch (e) {
-    console.error('[cases] start_initial_run failed, falling back to converter trigger', e);
-    try {
-      await triggerConverterFilesToPng(upload.requestId, row.id, input.explanation.trim());
-    } catch (fallbackError) {
-      throw new Error('The case was created, but processing could not be started. Open the case and retry.');
-    }
+    console.error('[cases] case created, but starting its run failed; it will be offered as a Retry', e);
   }
-  return row.id as string;
+  return created.case.id;
 }
 
 export async function archiveCase(caseId: string) {

@@ -143,17 +143,3 @@ export async function triggerApplyRedactionChanges(runId: string) {
   console.error('[pipeline] trigger failed for run', runId, lastError);
   throw new Error('Your changes are saved, but processing couldn’t be started.');
 }
-
-/**
- * Fallback used only during case creation: if the tracked `start_initial_run`
- * path fails after the `cases` row exists, fire the untracked converter
- * trigger (web parity) so the case still processes instead of erroring.
- */
-export async function triggerConverterFilesToPng(requestId: string, caseId: string, additionalData: string) {
-  const response = await fetch(`${API_BASE}/trigger-converter-files-to-png`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ request_id: requestId, case_id: caseId, additional_data: additionalData }),
-  });
-  if (!response.ok) throw new Error(`Failed to start processing (${response.status}).`);
-}

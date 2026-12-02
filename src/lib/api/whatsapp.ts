@@ -1,11 +1,12 @@
 import { callFunction } from '../supabase';
 
-export async function sendWhatsAppOtp(phone: string, purpose?: 'login' | 'signup') {
+export async function sendWhatsAppOtp(phone: string, purpose?: 'login' | 'signup' | 'reset' | 'verify') {
   return callFunction('send_whatsapp_otp', purpose ? { phone, purpose } : { phone });
 }
 
 export async function verifyOtpForExistingUser(input: { phone: string; otp: string; userId: string }) {
   return callFunction('verify_whatsapp_otp', {
+    action: 'signup',
     phone: input.phone,
     phone_e164: '+' + input.phone,
     otp: input.otp,
@@ -25,7 +26,7 @@ export async function completePasswordReset(input: { phone: string; newPassword:
   return callFunction('verify_whatsapp_otp', {
     action: 'reset_password',
     phone: input.phone,
-    new_password: input.newPassword,
+    password: input.newPassword,
     reset_token: input.resetToken,
   });
 }
