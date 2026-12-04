@@ -30,7 +30,7 @@ export async function completePasswordReset(input: { phone: string; newPassword:
   return callFunction('verify_whatsapp_otp', {
     action: 'reset_password',
     phone: input.phone,
-    new_password: input.newPassword,
+    password: input.newPassword,
     reset_token: input.resetToken,
   });
 }

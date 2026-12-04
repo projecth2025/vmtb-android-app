@@ -251,7 +251,7 @@ export function AuthFlow({ user, screen, setScreen, setProfile }: AuthFlowProps)
     setBusy(true);
     resetFormError();
     try {
-      await callFunction('send_whatsapp_otp', { phone: fullPhone });
+      await callFunction('send_whatsapp_otp', { phone: fullPhone, purpose: 'reset' });
       setOtp('');
       setScreen('forgot-otp');
     } catch (e) {
@@ -286,7 +286,7 @@ export function AuthFlow({ user, screen, setScreen, setProfile }: AuthFlowProps)
       await callFunction('verify_whatsapp_otp', {
         action: 'reset_password',
         phone: fullPhone,
-        new_password: password,
+        password,
         reset_token: resetToken,
       });
       Alert.alert('Password reset', 'Your password has been updated.');
