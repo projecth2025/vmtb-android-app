@@ -169,7 +169,7 @@ export function AuthFlow({ user, screen, setScreen, setProfile }: AuthFlowProps)
         p_exclude_user_id: user!.id,
       });
       if (duplicate.data === true) throw new Error('An account with this phone number already exists.');
-      await callFunction('send_whatsapp_otp', { phone: fullPhone });
+      await callFunction('send_whatsapp_otp', { phone: fullPhone, purpose: 'signup' });
       setOtp('');
       setOtpPurpose('signup');
       setScreen('otp');
@@ -208,6 +208,7 @@ export function AuthFlow({ user, screen, setScreen, setProfile }: AuthFlowProps)
       }
       if (!user) throw new Error('Sign in with Google before verifying your account.');
       await callFunction('verify_whatsapp_otp', {
+        action: 'signup',
         phone: fullPhone,
         phone_e164: '+' + fullPhone,
         otp,

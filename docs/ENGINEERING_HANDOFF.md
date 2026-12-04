@@ -377,10 +377,11 @@ Legend: **✅ Implemented** · **🟡 Partial** · **⛔ Not on mobile** · **�
 | Google OAuth sign-in (login/signup) | ✅ | `AuthFlow.google()`. Supabase `signInWithOAuth` (`skipBrowserRedirect`), `WebBrowser.openAuthSessionAsync` raced with a `Linking` listener, then `exchangeCodeForSession`. Deep link handled by `scheme: vmtb`. Requires the redirect allow-list. |
 | Abandoned-signup recovery | ✅ | `App.loadProfile`: authenticated but `whatsapp_verified !== true` → `signup` screen, so an interrupted signup resumes. |
 | Phone number + password login | ✅ | `AuthFlow.passwordLogin()` → Edge Function `verify_whatsapp_otp` with `{ action: 'get_email', phone }`, then `signInWithPassword`. |
-| WhatsApp OTP signup | ✅ | `sendSignupOtp()` sends the code; `verifySignupOtp()` calls `verify_whatsapp_otp` with phone, OTP, `user_id`, password, profile fields, role and (for SDC) `linked_clinician_id`. The function sets the password, verifies the phone and writes the profile server-side. 6-digit code. |
+| WhatsApp OTP signup | ✅ | `sendSignupOtp()` sends the code (`purpose: 'signup'`); `verifySignupOtp()` calls `verify_whatsapp_otp` with `action: 'signup'`, phone, OTP, `user_id`, password, profile fields, role and (for SDC) `linked_clinician_id`. The function sets the password, verifies the phone and writes the profile server-side. 6-digit code. |
 | WhatsApp OTP login | ✅ | `sendLoginOtp()` (`purpose: 'login'`) then `verifySignupOtp()` login branch: `verify_whatsapp_otp { action: 'login' }` returns `email` + `email_otp`, exchanged with `supabase.auth.verifyOtp({ type: 'email' })`. |
 | Forgot password via WhatsApp OTP | ✅ | `forgot-phone` → `forgot-otp` (`action: 'reset_verify'` → `reset_token`) → `forgot-password` (`action: 'reset_password'`). |
 | Standalone phone re-verification | ✅ | `VerifyPhoneScreen`: collect number → send OTP → verify. Auto-sends when entering the verify step; 60-second resend cooldown. Reached from Profile. |
+| WhatsApp number change | ✅ | `ProfileScreen.save` sends `purpose: 'verify'` to the **new** number and navigates with it as `pendingWhatsapp`. `VerifyPhoneScreen` opens on the code step bound to that number (no second send), and on success refetches the profile, returns to Profile and shows “New number verified and updated”. Leaving without verifying confirms “Number not changed”. |
 | Roles at signup | ✅ | `clinician`, `site_data_coordinator`, `mtb_expert` in `src/types.ts`; selection in `SignupScreen`. |
 | SDC links to clinician by phone | ✅ | `find_clinician_by_phone` RPC at both send and verify. Fails with “No verified clinician was found with that phone number.” |
 | Per-user theme preference | 🟡 | Saved to `profiles.theme_preference` and editable in Profile, but **not applied** — `src/theme/styles.ts` is a single light palette. |
@@ -503,7 +504,7 @@ Legend: **✅ Implemented** · **🟡 Partial** · **⛔ Not on mobile** · **�
 | Feature | Status | Implementation and notes |
 | --- | --- | --- |
 | Submit feedback (type + text) | ✅ | `FeedbackScreen` → `feedback` table; type is prefixed into the content (`[Bug] …`). |
-| Profile editing | ✅ | Name, profession, hospital, WhatsApp number (change triggers re-verification), theme preference. |
+| Profile editing | ✅ | Name, profession, hospital, WhatsApp number (a changed or first-time number must be verified by OTP before it is saved), theme preference. |
 | Archived cases shortcut | ✅ | Drawer entry. |
 | Sign out | ✅ | Drawer bottom. |
 | Supabase (Auth/Postgres/Storage/Realtime/Edge Functions) | ✅ | Realtime is not used; polling is used instead. |
@@ -767,7 +768,7 @@ Heartbeat every 30 s; an extra heartbeat when the app is backgrounded. Cleanup e
 - Profile columns are whitelisted in `PROFILE_COLUMNS`.
 - Avatar upload: image picker (1:1, quality 0.8) → size check ≤ 2 MB → presigned upload → `profiles.avatar_key`.
 - Avatar viewing: `GET /get-profile-photo-view-url?key=…` with a bearer token; URLs cached for 800 s per key, with in-flight de-duplication.
-- Changing the WhatsApp number sends an OTP and routes to `verify-phone`. The number is **not** considered verified until the OTP succeeds.
+- Changing the WhatsApp number (or entering one for the first time) validates ≥7 digits, sends an OTP with `purpose: 'verify'` to the **new** number, then routes to `verify-phone` carrying it as `pendingWhatsapp` (`FeatureScreenProps`). That screen opens straight on the code step bound to the new number and deliberately does **not** auto-send — a second send would hit the server's 60-second per-number cooldown. `whatsapp_number` / `whatsapp_verified` are written only by `verify_whatsapp_otp` (`action: 'signup'`), never client-side, so the number is **not** considered verified until the OTP succeeds. On success the profile is refetched, pushed into app state via `onProfileChange` and Profile is re-entered showing the new number, with “New number verified and updated”. Leaving without verifying confirms “Number not changed” and the field reverts to the stored number. `App.navigate` clears `pendingWhatsapp` on any navigation other than into `verify-phone`, so a stale pending number can never be verified later.
 - Theme: selectable and saved; not applied (see gaps).
 
 ### 8.11 Samples
@@ -828,8 +829,8 @@ Everything below is shared with the web app. **Do not invent new server behaviou
 
 | Function | Actions / payload | Purpose |
 | --- | --- | --- |
-| `send_whatsapp_otp` | `{ phone, purpose?: 'login' \| 'signup' }` | Send a WhatsApp OTP |
-| `verify_whatsapp_otp` | Signup payload; `{ action: 'login' }`; `{ action: 'get_email' }`; `{ action: 'reset_verify' }`; `{ action: 'reset_password' }` | Verify OTP, set password/profile, resolve email, reset password |
+| `send_whatsapp_otp` | `{ phone, purpose?: 'login' \| 'signup' \| 'reset' \| 'verify' }` | Send a WhatsApp OTP |
+| `verify_whatsapp_otp` | `{ action: 'signup' }` signup payload (Google-OAuth completion **and** the profile number change); `{ action: 'login' }`; `{ action: 'get_email' }`; `{ action: 'reset_verify' }`; `{ action: 'reset_password' }` | Verify OTP, set password/profile, resolve email, reset password |
 | `meeting_participant_identity` | `{ action: 'redeem', ticket }` / `{ action: 'bind', ticket, participant_id, meeting_session_id, display_name }` | Verified speaker identity and participant row |
 
 `callFunction` in `src/lib/supabase.ts` unwraps `FunctionsHttpError` to surface the server's `error` string instead of the SDK's generic “non-2xx”.
@@ -1103,7 +1104,7 @@ Add tests where it matters most if the team grows: pipeline error mapping, `deri
 3. Log out → phone + password login.
 4. Log out → OTP login.
 5. Forgot password → OTP → new password → log in.
-6. Profile → change WhatsApp number → OTP → verified.
+6. Profile → change WhatsApp number → Save → OTP page for the **new** number (code arrives on the new phone only, page shows the new number, no “Change WhatsApp number”/“Back to login” links) → wrong code stays on the page → back shows “Number not changed” → correct code returns to Profile showing the new number with “New number verified and updated” → relaunch the app, number persists.
 
 **Cases**
 
