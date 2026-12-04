@@ -62,8 +62,10 @@ export function FeatureRouter(props: FeatureScreenProps) {
           userId={props.userId}
           initialPhone={props.profile?.whatsapp_number ?? undefined}
           requiresPhoneCollection={!props.profile?.whatsapp_number}
+          pendingPhone={props.pendingWhatsapp ?? undefined}
           setScreen={props.setScreen ?? (() => {})}
           onVerified={() => {}}
+          onProfileChange={props.onProfileChange}
           onBack={props.onBack}
         />
       );

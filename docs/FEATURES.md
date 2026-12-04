@@ -13,7 +13,7 @@ Feature list for the Android client. The app replicates the web app feature-for-
 - Account roles selected at signup: Clinician, Site Data Coordinator, MTB Expert.
 - Site Data Coordinator links to a clinician account by phone number at signup.
 - Per-user theme preference (light / dark / system), defaulting to light.
-- Profile: full name, profession, hospital, WhatsApp number, avatar upload.
+- Profile: full name, profession, hospital, WhatsApp number (changing it — or entering one for the first time — requires an OTP sent to the **new** number before it is saved), avatar upload.
 - Logout.
 
 ## Case management

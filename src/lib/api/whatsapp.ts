@@ -4,6 +4,10 @@ export async function sendWhatsAppOtp(phone: string, purpose?: 'login' | 'signup
   return callFunction('send_whatsapp_otp', purpose ? { phone, purpose } : { phone });
 }
 
+// `action: 'signup'` is what the server's change-number path expects: it
+// accepts OTP rows with purpose `signup` or `verify`, verifies the code and
+// writes profiles.whatsapp_number / whatsapp_verified itself. The action is
+// required by the Edge Function -- a request without one is a 400.
 export async function verifyOtpForExistingUser(input: { phone: string; otp: string; userId: string }) {
   return callFunction('verify_whatsapp_otp', {
     action: 'signup',

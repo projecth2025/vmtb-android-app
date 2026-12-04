@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -11,7 +11,7 @@ import { cleanPhone } from '../../lib/phone';
 import { errorMessage } from '../../lib/api/config';
 import { Avatar, Button, ErrorBox, Field, Page } from '../../components/ui';
 
-export function ProfileScreen({ userId, userEmail, role, profile, onProfileChange, onBack, setScreen }: FeatureScreenProps) {
+export function ProfileScreen({ userId, userEmail, role, profile, onProfileChange, onBack, setScreen, onChangeWhatsappNumber }: FeatureScreenProps) {
   const [name, setName] = useState(profile?.full_name ?? '');
   const [profession, setProfession] = useState(profile?.profession ?? '');
   const [hospital, setHospital] = useState(profile?.hospital ?? '');
@@ -21,12 +21,27 @@ export function ProfileScreen({ userId, userEmail, role, profile, onProfileChang
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  // The stored number is server-owned: it only changes once the Edge Function
+  // has verified the new one, at which point this screen is re-entered. Re-seed
+  // anyway so a profile update arriving while the form is mounted (rather than
+  // a remount) cannot leave a stale number on screen.
+  useEffect(() => {
+    setWhatsapp(profile?.whatsapp_number?.replace(/^\+/, '') ?? '');
+  }, [profile?.whatsapp_number]);
+
   const save = async () => {
     setBusy(true);
     setError('');
     try {
       const nextWhatsapp = cleanPhone(whatsapp);
-      const phoneChanged = profile?.whatsapp_number && cleanPhone(profile.whatsapp_number) !== nextWhatsapp && nextWhatsapp.length >= 7;
+      if (nextWhatsapp && nextWhatsapp.length < 7) {
+        setError('Enter a valid WhatsApp number.');
+        return;
+      }
+      // Empty -> filled counts as a change too, so a first number takes the
+      // same verify path instead of being silently ignored.
+      const currentWhatsapp = cleanPhone(profile?.whatsapp_number ?? '');
+      const phoneChanged = nextWhatsapp.length >= 7 && nextWhatsapp !== currentWhatsapp;
       await updateProfile(userId, {
         full_name: name.trim(),
         profession: profession.trim(),
@@ -41,19 +56,10 @@ export function ProfileScreen({ userId, userEmail, role, profile, onProfileChang
         theme_preference: theme,
       });
       if (phoneChanged) {
+        // Sent here, once, so the OTP screen never has to send again (a second
+        // send would hit the server's 60s per-number cooldown).
         await sendWhatsAppOtp(nextWhatsapp, 'verify');
-        Alert.alert(
-          'Verify new number',
-          'We sent a verification code to your new WhatsApp number.',
-          [
-            {
-              text: 'Enter code',
-                onPress: () => {
-                  setScreen?.('verify-phone');
-                },
-            },
-          ],
-        );
+        onChangeWhatsappNumber?.(nextWhatsapp);
       } else {
         Alert.alert('Profile saved');
       }

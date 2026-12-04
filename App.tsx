@@ -23,19 +23,28 @@ export default function App() {
   const [activeMtbId, setActiveMtbId] = useState<string | null>(null);
   const [activeMeetingId, setActiveMeetingId] = useState<string | null>(null);
   const [meetingLaunch, setMeetingLaunch] = useState<MeetingLaunch | null>(null);
+  const [pendingWhatsapp, setPendingWhatsapp] = useState<string | null>(null);
 
   const user = session?.user ?? null;
+
+  // Single way out of a feature screen: any navigation other than into
+  // `verify-phone` abandons a pending number change, so a stale pending number
+  // can never be verified later against the wrong screen.
+  const navigate = (next: Screen) => {
+    if (next !== 'verify-phone') setPendingWhatsapp(null);
+    setScreen(next);
+  };
 
   const loadProfile = async (nextUser: typeof user) => {
     if (!nextUser) {
       setProfile(null);
-      setScreen('login');
+      navigate('login');
       return;
     }
     const next = await fetchProfile(nextUser.id);
     setProfile(next);
-    if (next?.whatsapp_verified) setScreen('home');
-    else setScreen('signup');
+    if (next?.whatsapp_verified) navigate('home');
+    else navigate('signup');
   };
 
   useEffect(() => {
@@ -81,11 +90,11 @@ export default function App() {
             user={user}
             profile={profile}
             onSignOut={signOut}
-            onNavigate={setScreen}
+            onNavigate={navigate}
             onOpenCase={(id) => {
               setActiveCaseId(id);
               setActiveMtbId(null);
-              setScreen('case-detail');
+              navigate('case-detail');
             }}
           />
         </SafeAreaView>
@@ -97,13 +106,13 @@ export default function App() {
     const goBack = () => {
       if (screen === 'meeting-waiting' || screen === 'meeting-live') {
         setMeetingLaunch(null);
-        setScreen('mtb-detail');
-      } else if (screen === 'case-detail') setScreen(activeMtbId ? 'mtb-detail' : 'cases');
-      else if (screen === 'mtb-detail') setScreen('mtbs');
-      else if (screen === 'meeting-detail') setScreen('mtb-detail');
-      else if (screen === 'verify-phone') setScreen('profile');
-      else if (screen === 'case-create' || screen === 'archived') setScreen('cases');
-      else setScreen('home');
+        navigate('mtb-detail');
+      } else if (screen === 'case-detail') navigate(activeMtbId ? 'mtb-detail' : 'cases');
+      else if (screen === 'mtb-detail') navigate('mtbs');
+      else if (screen === 'meeting-detail') navigate('mtb-detail');
+      else if (screen === 'verify-phone') navigate('profile');
+      else if (screen === 'case-create' || screen === 'archived') navigate('cases');
+      else navigate('home');
     };
     return (
       <SafeAreaProvider>
@@ -124,21 +133,26 @@ export default function App() {
             activeMtbId={activeMtbId}
             activeMeetingId={activeMeetingId}
             meetingLaunch={meetingLaunch}
-            setScreen={setScreen}
-            onNavigate={setScreen}
+            pendingWhatsapp={pendingWhatsapp}
+            onChangeWhatsappNumber={(phone) => {
+              setPendingWhatsapp(phone);
+              navigate('verify-phone');
+            }}
+            setScreen={navigate}
+            onNavigate={navigate}
             onBack={goBack}
             onStartMeeting={(launch) => {
               setMeetingLaunch(launch);
-              setScreen('meeting-waiting');
+              navigate('meeting-waiting');
             }}
             onOpenCase={(id, mtbId = null) => {
               setActiveCaseId(id);
               setActiveMtbId(mtbId);
-              setScreen('case-detail');
+              navigate('case-detail');
             }}
             onOpenMtb={(id) => {
               setActiveMtbId(id);
-              setScreen('mtb-detail');
+              navigate('mtb-detail');
             }}
             onOpenMeeting={(id) => {
               setActiveMeetingId(id);

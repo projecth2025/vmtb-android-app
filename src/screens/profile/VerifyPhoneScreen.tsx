@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, Text } from 'react-native';
 import { styles } from '../../theme/styles';
-import { Screen } from '../../types';
+import { Profile, Screen } from '../../types';
 import { cleanPhone } from '../../lib/phone';
 import { sendWhatsAppOtp, verifyOtpForExistingUser } from '../../lib/api/whatsapp';
 import { fetchProfile } from '../../lib/api/profile';
@@ -12,8 +12,16 @@ interface VerifyPhoneScreenProps {
   userId: string;
   initialPhone?: string;
   requiresPhoneCollection?: boolean;
+  /**
+   * Set when this screen was opened from Profile with a newly-typed number:
+   * the code has already been sent to it, so the screen opens on the code step
+   * bound to this number and must not send again.
+   */
+  pendingPhone?: string;
   setScreen: (screen: Screen) => void;
   onVerified: () => void;
+  /** Receives the refetched profile after a successful number change. */
+  onProfileChange?: (profile: Profile) => void;
   onBack: () => void;
 }
 
@@ -21,24 +29,29 @@ export function VerifyPhoneScreen({
   userId,
   initialPhone,
   requiresPhoneCollection,
+  pendingPhone,
   setScreen,
   onVerified,
+  onProfileChange,
   onBack,
 }: VerifyPhoneScreenProps) {
+  const isChange = !!pendingPhone;
   const [step, setStep] = useState<'collect' | 'verify'>(
-    requiresPhoneCollection || !initialPhone ? 'collect' : 'verify',
+    isChange || (initialPhone && !requiresPhoneCollection) ? 'verify' : 'collect',
   );
   const [countryCode, setCountryCode] = useState('91');
   const [phone, setPhone] = useState(initialPhone ? initialPhone.replace(/^\+?\d{0,2}/, '') : '');
-  const [fullPhone, setFullPhone] = useState(initialPhone ?? '');
+  const [fullPhone, setFullPhone] = useState(isChange ? (pendingPhone as string) : (initialPhone ?? ''));
   const [otp, setOtp] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [cooldown, setCooldown] = useState(0);
+  const [cooldown, setCooldown] = useState(isChange ? 60 : 0);
   const autoSent = useRef(false);
 
   useEffect(() => {
-    if (step !== 'verify' || autoSent.current) return;
+    // A number change arrives with its code already sent; auto-sending here
+    // would issue a second code and hit the server's 60s per-number cooldown.
+    if (isChange || step !== 'verify' || autoSent.current) return;
     autoSent.current = true;
     void sendCode(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -51,7 +64,9 @@ export function VerifyPhoneScreen({
   }, [cooldown]);
 
   const sendCode = async (silent = false) => {
-    const digits = cleanPhone(countryCode + phone);
+    // Once we are on the code step the target is the number the code went to
+    // (`fullPhone`); only the collect step builds one from the country fields.
+    const digits = step === 'verify' && fullPhone ? fullPhone : cleanPhone(countryCode + phone);
     if (digits.length < 7) {
       if (!silent) setError('Enter a valid WhatsApp number.');
       return;
@@ -78,6 +93,17 @@ export function VerifyPhoneScreen({
     try {
       await verifyOtpForExistingUser({ phone: fullPhone, otp, userId });
       const profile = await fetchProfile(userId);
+      if (isChange) {
+        // The Edge Function owns this write; confirm it landed before telling
+        // the user their number changed.
+        if (!profile || cleanPhone(profile.whatsapp_number ?? '') !== fullPhone) {
+          throw new Error('Your new number could not be saved. Please try again.');
+        }
+        onProfileChange?.(profile);
+        setScreen('profile');
+        Alert.alert('New number verified and updated', 'Your WhatsApp number has been verified and updated.');
+        return;
+      }
       Alert.alert('Phone verified', 'Your WhatsApp number has been verified.');
       onVerified();
       if (profile?.whatsapp_verified) setScreen('home');
@@ -88,8 +114,24 @@ export function VerifyPhoneScreen({
     }
   };
 
+  // Backing out of a number change leaves the stored number untouched, so say
+  // so rather than letting the user assume the change went through.
+  const confirmLeave = () => {
+    Alert.alert(
+      'Number not changed',
+      'Your other profile settings were saved, but your WhatsApp number was not changed because the code was not verified.',
+      [
+        { text: 'Keep verifying', style: 'cancel' },
+        { text: 'Back to profile', onPress: () => setScreen('profile') },
+      ],
+    );
+  };
+
   return (
-    <Page title="Verify WhatsApp" onBack={onBack}>
+    <Page
+      title={isChange ? 'Verify new number' : 'Verify WhatsApp'}
+      onBack={isChange ? confirmLeave : onBack}
+    >
       {step === 'collect' ? (
         <>
           <Text style={styles.title}>Verify your WhatsApp</Text>
@@ -110,7 +152,7 @@ export function VerifyPhoneScreen({
         </>
       ) : (
         <>
-          <Text style={styles.title}>Enter your code</Text>
+          <Text style={styles.title}>{isChange ? 'Verify new number' : 'Enter your code'}</Text>
           <Text style={styles.subtitle}>We sent a 6-digit code to +{fullPhone}.</Text>
           <Field
             label="6-digit code"
@@ -132,19 +174,26 @@ export function VerifyPhoneScreen({
               {cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'}
             </Text>
           </Pressable>
-          <Pressable
-            onPress={() => {
-              setStep('collect');
-              setOtp('');
-              setError('');
-              autoSent.current = false;
-            }}
-          >
-            <Text style={styles.link}>Change WhatsApp number</Text>
-          </Pressable>
-          <Pressable onPress={() => setScreen('login')}>
-            <Text style={styles.link}>Back to login</Text>
-          </Pressable>
+          {/* The collect/switch-number and sign-out links belong to the
+              re-verification flow only: during a number change the code is
+              already bound to the new number, and the user is signed in. */}
+          {isChange ? null : (
+            <>
+              <Pressable
+                onPress={() => {
+                  setStep('collect');
+                  setOtp('');
+                  setError('');
+                  autoSent.current = false;
+                }}
+              >
+                <Text style={styles.link}>Change WhatsApp number</Text>
+              </Pressable>
+              <Pressable onPress={() => setScreen('login')}>
+                <Text style={styles.link}>Back to login</Text>
+              </Pressable>
+            </>
+          )}
         </>
       )}
     </Page>

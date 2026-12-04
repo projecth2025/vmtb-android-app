@@ -211,5 +211,13 @@ export interface FeatureScreenProps extends NavigationProps, SessionUserProps {
   activeMtbId: string | null;
   activeMeetingId?: string | null;
   meetingLaunch?: MeetingLaunch | null;
+  /**
+   * The WhatsApp number the user just asked to change to. Set on Profile save
+   * (with the OTP already sent to it) and consumed by VerifyPhoneScreen, which
+   * verifies against this number instead of `profile.whatsapp_number` -- the
+   * stored number is server-owned and only changes after that verification.
+   */
+  pendingWhatsapp?: string | null;
+  onChangeWhatsappNumber?: (phone: string) => void;
   setScreen?: (screen: Screen) => void;
 }
