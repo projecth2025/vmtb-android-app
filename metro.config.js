@@ -12,5 +12,9 @@ const config = getDefaultConfig(__dirname);
 config.transformer.babelTransformerPath = require.resolve('react-native-svg-transformer/expo');
 config.resolver.assetExts = config.resolver.assetExts.filter((ext) => ext !== 'svg');
 config.resolver.sourceExts = [...config.resolver.sourceExts, 'svg'];
+// The Privacy Policy and Terms bodies ship as .md files (issue #3) and are
+// read from disk by src/components/ui/LegalModal.tsx, so they must resolve as
+// assets rather than as source.
+config.resolver.assetExts = [...config.resolver.assetExts, 'md'];
 
 module.exports = config;

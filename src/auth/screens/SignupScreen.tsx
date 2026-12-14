@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { styles } from '../../theme/styles';
 import { PROFESSIONS } from '../../constants';
 import { Role } from '../../types';
-import { AuthButton, ErrorText, Field, PhoneFields } from '../../components/ui';
+import { AuthButton, ErrorText, Field, LegalModal, PhoneFields } from '../../components/ui';
+import type { LegalDoc } from '../../components/ui';
 
 interface SignupScreenProps {
   onBack: () => void;
@@ -33,16 +35,37 @@ interface SignupScreenProps {
 
 export function SignupScreen(p: SignupScreenProps) {
   const sdc = p.role === 'site_data_coordinator';
+  const [legal, setLegal] = useState<LegalDoc | null>(null);
+
+  // Issue #3: the consent line sits above every button that creates the
+  // account (Google, and the form that requests the WhatsApp code). The two
+  // documents are public, so these links work with no session at all.
+  const consent = (
+    <Text style={[styles.muted, { textAlign: 'center', marginBottom: 8 }]}>
+      By signing up you agree to the{' '}
+      <Text style={styles.legalLink} onPress={() => setLegal('terms')}>
+        Terms
+      </Text>{' '}
+      and{' '}
+      <Text style={styles.legalLink} onPress={() => setLegal('privacy')}>
+        Privacy Policy
+      </Text>
+    </Text>
+  );
+  const legalModal = <LegalModal doc={legal} onClose={() => setLegal(null)} />;
+
   if (!p.user) {
     return (
       <>
         <Text style={styles.title}>Create your account</Text>
         <Text style={styles.subtitle}>Join our community of healthcare professionals</Text>
+        {consent}
         <AuthButton title="Continue with Google" onPress={p.onGoogle} busy={p.busy} secondary />
         <Text style={styles.link}>Google sign-in is required to begin.</Text>
         <Pressable onPress={p.onBack}>
           <Text style={styles.link}>Back to login</Text>
         </Pressable>
+        {legalModal}
       </>
     );
   }
@@ -103,10 +126,12 @@ export function SignupScreen(p: SignupScreenProps) {
       <Field label="Password" value={p.password} onChange={p.setPassword} placeholder="Enter a password" secure />
       <Field label="Confirm password" value={p.confirmPassword} onChange={p.setConfirmPassword} placeholder="Re-enter password" secure />
       <ErrorText error={p.error} />
+      {consent}
       <AuthButton title="Send WhatsApp code" onPress={p.onSendOtp} busy={p.busy} />
       <Pressable onPress={p.onBack}>
         <Text style={styles.link}>Back to login</Text>
       </Pressable>
+      {legalModal}
     </>
   );
 }

@@ -9,6 +9,8 @@ export { Field } from './Field';
 export { FormModal } from './FormModal';
 export { GoogleMark } from './GoogleMark';
 export { Input } from './Input';
+export { LegalModal } from './LegalModal';
+export type { LegalDoc } from './LegalModal';
 export { Loading } from './Loading';
 export { Page } from './Page';
 export { PhoneFields } from './PhoneFields';
