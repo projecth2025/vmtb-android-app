@@ -33,10 +33,13 @@ const JITSI_FLAGS = {
 /**
  * Live meeting host. Renders the native Jitsi view and reproduces the web
  * loader's analytics + identity wiring:
- *  - conference joined -> create/join the meeting_sessions row, heartbeat,
- *    bind the join ticket so the transcript attributes the speaker.
- *  - remote join/leave -> count participants (peak -> max_participants).
- *  - leave (hangup / back / readyToClose) -> mark own row left, end session.
+ *  - conference joined -> sync/create the session through the ticket-gated
+ *    Edge Function, heartbeat, bind the join ticket so the transcript
+ *    attributes the speaker.
+ *  - remote join/leave -> count participants (the count rides the heartbeat,
+ *    which the server folds into max_participants).
+ *  - leave (hangup / back / readyToClose) -> close own participant row; the
+ *    server-side reaper ends the session once heartbeats stop.
  *
  * Native prejoin is enabled, so the user sees Jitsi's own join screen with the
  * profile name prefilled before entering the room.
@@ -60,8 +63,12 @@ export function MeetingLiveScreen({ launch, profile, onBack }: FeatureScreenProp
   }
 
   useEffect(() => {
-    analyticsRef.current?.initialize({ roomName: launch.room, mtbId: launch.mtbId });
-  }, [launch.room, launch.mtbId]);
+    analyticsRef.current?.initialize({
+      roomName: launch.room,
+      mtbId: launch.mtbId,
+      ticket: launch.ticket,
+    });
+  }, [launch.room, launch.mtbId, launch.ticket]);
 
   // Redeem the ticket before mounting Jitsi so its prejoin form starts with
   // the server-verified name. The authenticated profile name remains the
@@ -95,7 +102,8 @@ export function MeetingLiveScreen({ launch, profile, onBack }: FeatureScreenProp
     });
   }, [launch.ticket, displayName]);
 
-  // The ONLY time a session is marked ended. Idempotent (leftRef + analytics guard).
+  // Closes our own participant row and stops heartbeats (the reaper ends the
+  // session). Idempotent (leftRef + analytics guard).
   const handleLeave = useCallback(() => {
     if (leftRef.current) return;
     leftRef.current = true;
@@ -166,8 +174,9 @@ export function MeetingLiveScreen({ launch, profile, onBack }: FeatureScreenProp
     return () => sub.remove();
   }, []);
 
-  // Unmount without a clean leave (navigate away, kill): end the session so a
-  // ghost status='active' row doesn't hold the VM.
+  // Unmount without a clean leave (navigate away, kill): close our own
+  // participant row. The session itself ends when heartbeats stop and the
+  // server-side reaper closes it.
   useEffect(() => {
     return () => {
       if (!leftRef.current) {

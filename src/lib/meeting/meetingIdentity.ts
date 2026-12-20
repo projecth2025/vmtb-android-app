@@ -10,12 +10,23 @@ import { callFunction } from '../supabase';
  * anon web loader), so `redeem` is a belt-and-braces prefill; `bind` is the part
  * that matters for transcript attribution.
  *
- * Two actions:
+ * Actions:
  *   redeem { ticket }                            -> { display_name, profession }
  *   bind   { ticket, participant_id, meeting_session_id, display_name? }
+ *   session_sync { ticket }                      -> { session_id, max_participants }
+ *   session_heartbeat { ticket, meeting_session_id, participant_id?, participant_count? }
+ *                                                -> { session_active }
+ *   participant_leave { ticket, meeting_session_id, participant_id, reason? }
+ *                                                -> { ok: true }
+ *
+ * Since issue #92 the meeting session writes (find-or-create, 30 s heartbeat,
+ * closing our own participant row) also go through this function with the join
+ * ticket: RLS on meeting_sessions / meeting_participants blocks direct client
+ * writes, and the server takes the board and room from the ticket.
  *
  * Every call is fail-soft: a meeting must be joinable even when this endpoint is
- * unreachable — the cost is an unverified speaker label, never a broken meeting.
+ * unreachable — the cost is an unverified speaker label or missing analytics,
+ * never a broken meeting.
  */
 
 const FUNCTION_NAME = 'meeting_participant_identity';
@@ -91,6 +102,93 @@ export async function bindTicketIdentity(args: {
     participant_id: participantId,
     meeting_session_id: meetingSessionId,
     display_name: displayName ?? null,
+  });
+  return !!body;
+}
+
+export interface SyncedMeetingSession {
+  sessionId: string;
+  maxParticipants: number;
+}
+
+/**
+ * Find the live meeting session for the ticket's board and room, or create a
+ * new one. Liveness is decided server-side (meeting_session_status view), not
+ * by a client-side heartbeat threshold. Returns null on failure.
+ */
+export async function syncMeetingSession(ticket: string | null): Promise<SyncedMeetingSession | null> {
+  if (!ticket || !JOIN_TICKET_PATTERN.test(ticket)) return null;
+  const body = await invokeWithTimeout({ action: 'session_sync', ticket });
+  if (!body) return null;
+
+  const sessionId = readString(body.session_id);
+  if (!sessionId) return null;
+
+  const maxParticipants =
+    typeof body.max_participants === 'number' && Number.isFinite(body.max_participants)
+      ? Math.max(0, Math.floor(body.max_participants))
+      : 0;
+
+  return { sessionId, maxParticipants };
+}
+
+export interface MeetingHeartbeatResult {
+  sessionActive: boolean;
+}
+
+/**
+ * Beat the shared session and (when participantId is given) this user's own
+ * open participant row. `sessionActive: false` means the row was ended by the
+ * reaper (or disappeared) and the caller should join-or-create again instead
+ * of beating a dead row.
+ */
+export async function heartbeatMeetingSession(args: {
+  ticket: string | null;
+  meetingSessionId: string | null;
+  participantId?: string | null;
+  participantCount?: number;
+}): Promise<MeetingHeartbeatResult | null> {
+  const { ticket, meetingSessionId, participantId, participantCount } = args;
+  if (!ticket || !JOIN_TICKET_PATTERN.test(ticket) || !meetingSessionId) return null;
+
+  const body: Record<string, unknown> = {
+    action: 'session_heartbeat',
+    ticket,
+    meeting_session_id: meetingSessionId,
+  };
+  if (participantId) body.participant_id = participantId;
+  if (typeof participantCount === 'number' && Number.isFinite(participantCount)) {
+    body.participant_count = Math.max(1, Math.floor(participantCount));
+  }
+
+  const result = await invokeWithTimeout(body);
+  if (!result) return null;
+  return { sessionActive: result.session_active !== false };
+}
+
+/**
+ * Close the caller's own open participant row (left_at, duration_seconds,
+ * left_reason) via the ticket-gated action. The server matches by session,
+ * Jitsi participant id and the ticket's user, so one client can never close
+ * another participant's row.
+ */
+export async function leaveMeetingParticipant(args: {
+  ticket: string | null;
+  meetingSessionId: string | null;
+  participantId: string;
+  reason?: string;
+}): Promise<boolean> {
+  const { ticket, meetingSessionId, participantId, reason } = args;
+  if (!ticket || !JOIN_TICKET_PATTERN.test(ticket) || !meetingSessionId || !participantId) {
+    return false;
+  }
+
+  const body = await invokeWithTimeout({
+    action: 'participant_leave',
+    ticket,
+    meeting_session_id: meetingSessionId,
+    participant_id: participantId,
+    reason: reason ?? 'normal',
   });
   return !!body;
 }

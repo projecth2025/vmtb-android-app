@@ -158,7 +158,7 @@ export function MTBDetailScreen({ mtbId, userId, role, profile, effectiveOwnerId
         style: 'destructive',
         onPress: async () => {
           try {
-            await leaveMtb(mtbId, userId);
+            await leaveMtb(mtbId);
             onBack();
           } catch (e) {
             setError(errorMessage(e, 'Could not leave the MTB.'));

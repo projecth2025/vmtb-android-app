@@ -92,12 +92,10 @@ export async function renameMtb(mtbId: string, name: string, ownerId: string) {
   if (error) throw error;
 }
 
-export async function leaveMtb(mtbId: string, userId: string) {
-  const { error } = await supabase
-    .from('mtb_members')
-    .delete()
-    .eq('mtb_id', mtbId)
-    .eq('user_id', userId);
+export async function leaveMtb(mtbId: string) {
+  // issue #92: direct client DELETE on mtb_members is blocked by RLS (and
+  // would silently delete 0 rows); leave_mtb() removes only the caller's row.
+  const { error } = await supabase.rpc('leave_mtb', { p_mtb_id: mtbId });
   if (error) throw error;
 }
 
