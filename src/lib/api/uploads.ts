@@ -1,5 +1,6 @@
 import { PickedCaseFile } from '../../types';
 import { API_BASE, ALLOWED_EXTENSIONS } from './config';
+import { getAccessToken } from './profile';
 
 export interface UploadConfig {
   requestId: string;
@@ -9,7 +10,11 @@ export interface UploadConfig {
 }
 
 export async function getUploadConfig(): Promise<UploadConfig> {
-  const response = await fetch(`${API_BASE}/get-upload-urls`, { method: 'POST' });
+  const token = await getAccessToken();
+  const response = await fetch(`${API_BASE}/get-upload-urls`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
   if (!response.ok) throw new Error(`Could not prepare document upload (${response.status}).`);
   const payload = await response.json();
   const data = typeof payload?.body === 'string' ? JSON.parse(payload.body) : payload?.body ?? payload;

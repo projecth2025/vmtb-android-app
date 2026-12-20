@@ -80,15 +80,20 @@ export async function fetchCaseDocumentVersions(caseId: string) {
 }
 
 export async function fetchReportFiles(requestId: string): Promise<ReportFileInfo[]> {
-  const response = await fetch(`${API_BASE}/get-reports?request_id=${encodeURIComponent(requestId)}`);
+  const token = await getAccessToken();
+  const response = await fetch(`${API_BASE}/get-reports?request_id=${encodeURIComponent(requestId)}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
   if (!response.ok) throw new Error(`Could not load reports (${response.status}).`);
   const data = await response.json();
   return data.files ?? [];
 }
 
 export async function fetchReportFileUrl(requestId: string, filename: string): Promise<string> {
+  const token = await getAccessToken();
   const response = await fetch(
     `${API_BASE}/get-reports?request_id=${encodeURIComponent(requestId)}&filename=${encodeURIComponent(filename)}`,
+    { headers: { Authorization: `Bearer ${token}` } },
   );
   if (!response.ok) throw new Error('Could not get a fresh document link.');
   const data = await response.json();
@@ -104,8 +109,10 @@ export async function fetchReportFileUrl(requestId: string, filename: string): P
  */
 export async function fetchSignedKeys(requestId: string, keys: string[]): Promise<Record<string, string>> {
   if (keys.length === 0) return {};
+  const token = await getAccessToken();
   const response = await fetch(
     `${API_BASE}/get-reports?request_id=${encodeURIComponent(requestId)}&version_keys=${encodeURIComponent(keys.join(','))}`,
+    { headers: { Authorization: `Bearer ${token}` } },
   );
   if (!response.ok) throw new Error(`Couldn't get access to these documents (${response.status}).`);
   const data = await response.json();
@@ -121,9 +128,10 @@ export interface NewDocumentUploadConfig {
 
 /** Presigned S3 config for adding documents to an EXISTING case's request. */
 export async function getUploadConfigForExistingRequest(requestId: string): Promise<NewDocumentUploadConfig> {
+  const token = await getAccessToken();
   const response = await fetch(`${API_BASE}/get-upload-urls_4_new_documents`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({ request_id: requestId }),
   });
   if (!response.ok) {

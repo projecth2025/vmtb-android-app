@@ -1,5 +1,6 @@
 import { supabase } from '../supabase';
 import { API_BASE, makeUuid } from './config';
+import { getAccessToken } from './profile';
 
 export type RunStatus = 'pending' | 'running' | 'completed' | 'failed' | 'superseded';
 export type RunKind = 'initial' | 'edit' | 'regenerate' | 'retry';
@@ -124,13 +125,14 @@ export async function getCaseRunState(caseId: string): Promise<CaseRunState> {
  * ultimately fails, and `get_case_run_state` polling surfaces it for Retry.
  */
 export async function triggerApplyRedactionChanges(runId: string) {
+  const token = await getAccessToken();
   let lastError: unknown = null;
   for (const delay of [0, 800, 2400]) {
     if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
     try {
       const response = await fetch(`${API_BASE}/trigger-apply-redaction-changes`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ run_id: runId }),
       });
       if (response.ok) return;
