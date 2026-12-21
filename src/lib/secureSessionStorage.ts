@@ -31,7 +31,7 @@ const ENC_PREFIX = 'enc:';
 const KEY_BYTES = 32;
 const IV_BYTES = 16;
 
-let cachedKey: CryptoJS.lib.WordArray | null = null;
+let keyPromise: Promise<CryptoJS.lib.WordArray | null> | null = null;
 
 function toHex(bytes: Uint8Array) {
   let hex = '';
@@ -39,21 +39,40 @@ function toHex(bytes: Uint8Array) {
   return hex;
 }
 
-/** The 32-byte AES key, generated once and kept in SecureStore as hex. */
-async function encryptionKey(): Promise<CryptoJS.lib.WordArray | null> {
-  if (cachedKey) return cachedKey;
+/** Read the stored key, or create and store one. Never throws. */
+async function loadKey(): Promise<CryptoJS.lib.WordArray | null> {
   try {
     let hex = await SecureStore.getItemAsync(KEY_ITEM);
     if (!hex) {
       hex = toHex(await Crypto.getRandomBytesAsync(KEY_BYTES));
       await SecureStore.setItemAsync(KEY_ITEM, hex);
     }
-    cachedKey = CryptoJS.enc.Hex.parse(hex);
-    return cachedKey;
+    return CryptoJS.enc.Hex.parse(hex);
   } catch (error) {
     console.warn('[auth-storage] session key unavailable; not persisting a session', error);
     return null;
   }
+}
+
+/**
+ * The 32-byte AES key, generated once and kept in SecureStore as hex.
+ *
+ * The in-flight *promise* is cached, not the resolved key: on a cold start two
+ * reads can run at the same time (getSession alongside a token refresh), and
+ * caching only the result would let each caller generate its own key. The one
+ * that loses the SecureStore write would then encrypt with a key the device no
+ * longer holds, and the session it wrote could never be decrypted again -- a
+ * one-off forced sign-out on first launch. A failed attempt clears the cache
+ * so the next call retries.
+ */
+function encryptionKey(): Promise<CryptoJS.lib.WordArray | null> {
+  if (!keyPromise) {
+    keyPromise = loadKey().then((key) => {
+      if (key === null) keyPromise = null;
+      return key;
+    });
+  }
+  return keyPromise;
 }
 
 async function encrypt(plaintext: string, key: CryptoJS.lib.WordArray) {
