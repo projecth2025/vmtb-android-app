@@ -113,6 +113,9 @@ Feature list for the Android client. The app replicates the web app feature-for-
 - Profile editing.
 - Archived cases shortcut.
 - Sign out.
+- Delete account (issue #3): Settings → Delete account, behind a typed `DELETE` confirmation, calls the `delete_account` Edge Function (vMTB-Veritas #93) and then signs out.
+- Privacy Policy and Terms links in Settings and on the signup screen (vMTB-Veritas #97), rendered in-app from `src/legal/*.md`.
+- Session stored encrypted at rest (issue #3): the AES-256 key lives in `expo-secure-store`, only ciphertext in AsyncStorage, and plaintext sessions from older builds are migrated on first read.
 
 ## Integrations
 

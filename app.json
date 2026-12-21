@@ -37,7 +37,8 @@
       "@config-plugins/react-native-webrtc",
       "./plugins/with-jitsi-gradle-plugin-version",
       "./plugins/with-proguard-keep-rules",
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-secure-store"
     ],
     "owner": "harishbabu2007",
     "extra": {

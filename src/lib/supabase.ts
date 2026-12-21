@@ -1,7 +1,7 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 
 import { publicEnv } from './env';
+import { secureSessionStorage } from './secureSessionStorage';
 
 const supabaseUrl = publicEnv(process.env.EXPO_PUBLIC_SUPABASE_URL);
 const supabaseAnonKey = publicEnv(process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY);
@@ -16,7 +16,9 @@ if (!/^https?:\/\//.test(supabaseUrl)) {
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
-    storage: AsyncStorage,
+    // Session tokens are encrypted at rest (issue #3): SecureStore holds the
+    // key, AsyncStorage only ever holds ciphertext.
+    storage: secureSessionStorage,
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,
@@ -43,6 +45,9 @@ export async function callFunction(name: string, body: Record<string, unknown>) 
         : null;
       if (payload?.error) throw new Error(payload.error);
     } catch (responseError) {
+      // A body we cannot parse carries no message: keep the SDK's own error
+      // instead of surfacing a JSON SyntaxError to the user.
+      if (responseError instanceof SyntaxError) throw error;
       if (responseError instanceof Error && responseError.message) throw responseError;
     }
     throw error;

@@ -11,6 +11,7 @@ interface FieldProps {
   editable?: boolean;
   keyboardType?: KeyboardTypeOptions;
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
+  autoCorrect?: boolean;
   secure?: boolean;
 }
 
@@ -24,6 +25,7 @@ export function Field({
   editable = true,
   keyboardType = 'default',
   autoCapitalize = 'sentences',
+  autoCorrect = true,
   secure = false,
 }: FieldProps) {
   const handleChange = onChangeText ?? onChange ?? (() => {});
@@ -39,6 +41,7 @@ export function Field({
         editable={editable}
         keyboardType={keyboardType}
         autoCapitalize={autoCapitalize}
+        autoCorrect={autoCorrect}
         secureTextEntry={secure}
         style={[styles.input, multiline && styles.multilineInput, !editable && styles.readOnlyInput]}
       />

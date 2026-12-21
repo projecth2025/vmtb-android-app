@@ -408,5 +408,11 @@ export const styles = StyleSheet.create({
   radio: { width: 19, height: 19, borderWidth: 2, borderColor: '#9ca3af', borderRadius: 10 },
   radioActive: { backgroundColor: '#4A90E2', borderColor: '#4A90E2' },
   trailingButton: { alignSelf: 'flex-end', paddingVertical: 3 },
+  // Account deletion and legal links (issue #3)
+  dangerZone: { borderTopWidth: 1, borderTopColor: '#e5e7eb', paddingTop: 14, marginTop: 6, gap: 8 },
+  legalRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 4, marginTop: 2 },
+  legalLink: { color: '#2f6fc4', fontSize: 13, fontWeight: '600' },
+  confirmRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  confirmCol: { flex: 1 },
   meetingContainer: { flex: 1, backgroundColor: '#000' },
 });
